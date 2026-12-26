@@ -27,7 +27,7 @@
         <div class="save-state"><span class="status-dot" aria-hidden="true"></span><span id="storage-label">Données de départ</span></div>
         <p>Les modifications restent sur cet appareil.</p>
         <button class="secondary wide" id="manage">Gérer les données</button>
-        <span class="side-footer">V2.0 <span>·</span> Europe/Paris</span>
+        <span class="side-footer">V2.2 <span>·</span> Europe/Paris</span>
       </div>
     </aside>
     <div class="main">
@@ -48,6 +48,28 @@
           <div class="hero-date"><span id="hero-day"></span><span id="hero-month"></span></div>
         </section>
 
+        <section class="live-panel" aria-label="Heure actuelle et compte à rebours">
+          <div class="live-clock">
+            <span class="live-eyebrow"><span class="live-dot" aria-hidden="true"></span> Heure de Paris</span>
+            <time id="live-clock" class="live-clock-digits">--:--:--</time>
+            <span id="live-date" class="live-caption"></span>
+          </div>
+          <div class="live-countdown">
+            <div class="live-target">
+              <span class="live-eyebrow" id="countdown-label">Prochain rendez-vous</span>
+              <button type="button" class="countdown-title" id="countdown-title" hidden></button>
+              <p id="countdown-date" class="live-caption"></p>
+            </div>
+            <div class="countdown-digits" id="countdown-digits" hidden aria-label="Temps restant">
+              <div><strong id="cd-days">00</strong><small>jours</small></div><i aria-hidden="true">:</i>
+              <div><strong id="cd-hours">00</strong><small>heures</small></div><i aria-hidden="true">:</i>
+              <div><strong id="cd-minutes">00</strong><small>min</small></div><i aria-hidden="true">:</i>
+              <div><strong id="cd-seconds">00</strong><small>sec</small></div>
+            </div>
+            <p class="countdown-empty" id="countdown-empty">Aucun RDV à venir avec un horaire connu.</p>
+          </div>
+        </section>
+
         <div class="stats" aria-label="Résumé des rendez-vous">
           <button class="stat selected" data-filter="all"><span>Total</span><strong id="stat-all">0</strong><small>Rendez-vous</small></button>
           <button class="stat" data-filter="future"><span>À venir</span><strong id="stat-future">0</strong><small>Prochaines escales</small></button>
@@ -57,11 +79,50 @@
 
         <div class="list-grid">
           <section class="panel appointments">
-            <div class="section-head"><div><h2>Mon agenda</h2><p id="count-label" aria-live="polite"></p></div><button class="text-btn" id="clear-day" hidden>Effacer la date</button></div>
+            <div class="section-head"><div><h2>Mon agenda</h2><p id="count-label" aria-live="polite"></p></div><button type="button" class="text-btn" id="reset-filters">Réinitialiser</button></div>
             <div class="tools">
               <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Rechercher un rendez-vous…" aria-label="Rechercher un rendez-vous"></label>
-              <select id="filter" aria-label="Filtrer les rendez-vous"><option value="all">Tous les RDV</option><option value="future">À venir</option><option value="today">Aujourd’hui</option><option value="past">Passés</option></select>
             </div>
+            <section class="filter-panel" aria-label="Filtres détaillés">
+              <div class="filter-heading"><h3>Filtres détaillés</h3><span class="filter-timezone">Europe/Paris</span></div>
+              <div class="quick-filters">
+                <button type="button" class="filter-chip" id="quick-today">Aujourd’hui</button>
+                <button type="button" class="filter-chip" id="quick-now">Autour de maintenant</button>
+                <button type="button" class="filter-chip" id="quick-future">À venir</button>
+              </div>
+              <div class="filter-grid">
+                <label>Période<select id="period">
+                  <option value="all">Toutes les dates</option>
+                  <option value="today">Aujourd’hui</option>
+                  <option value="tomorrow">Demain</option>
+                  <option value="week">7 prochains jours</option>
+                  <option value="custom">Dates personnalisées</option>
+                </select></label>
+                <label>État du RDV<select id="filter">
+                  <option value="all">Tous les états</option>
+                  <option value="future">À venir</option>
+                  <option value="ongoing">En cours</option>
+                  <option value="past">Passés / début passé</option>
+                  <option value="untimed">Sans horaire</option>
+                </select></label>
+              </div>
+              <div class="filter-grid" id="custom-dates" hidden>
+                <label>Du<input id="date-from" type="date"></label>
+                <label>Au<input id="date-to" type="date"></label>
+              </div>
+              <div class="filter-grid time-filters">
+                <label>Heure de début (de)<input id="time-from" type="time" step="60"></label>
+                <label>Heure de début (à)<input id="time-to" type="time" step="60"></label>
+              </div>
+              <label class="check-filter"><input id="include-overlap" type="checkbox"> Inclure aussi les rendez-vous qui chevauchent la plage</label>
+              <div class="filter-sort"><label>Trier par<select id="sort-order">
+                <option value="priority">En cours / prochains d’abord</option>
+                <option value="asc">Date et heure croissantes</option>
+                <option value="desc">Date et heure décroissantes</option>
+              </select></label></div>
+              <p class="filter-error" id="filter-error" role="alert" hidden></p>
+              <p class="filter-summary" id="filter-summary" hidden></p>
+            </section>
             <div class="appointment-list" id="appointment-list"></div>
             <div class="empty" id="empty" hidden><span class="empty-icon" aria-hidden="true">◇</span><h3>Aucun rendez-vous</h3><p id="empty-text">Aucun résultat pour cette recherche.</p><button class="secondary" id="empty-action">Voir tous les RDV</button></div>
           </section>
@@ -83,6 +144,10 @@
             <div class="detail-heading-top"><span id="detail-status" class="badge"></span><div class="detail-actions"><button class="secondary" id="edit">Modifier</button><button class="danger-outline" id="delete">Supprimer</button></div></div>
             <h1 id="detail-title"></h1>
             <p class="detail-lead" id="detail-lead"></p>
+            <div class="detail-timing" id="detail-timing" hidden>
+              <span id="detail-timing-label" class="live-eyebrow"></span>
+              <strong id="detail-timing-value"></strong>
+            </div>
           </section>
           <div class="detail-grid">
             <div class="detail-stack">
@@ -112,7 +177,7 @@
           </div>
         </article>
       </main>
-      <footer class="footer"><span>Grand Line · Mes rendez-vous</span><span>Enregistré sur cet appareil · V2</span></footer>
+      <footer class="footer"><span>Grand Line · Mes rendez-vous</span><span>Enregistré sur cet appareil · V2.2</span></footer>
     </div>
   </div>
 

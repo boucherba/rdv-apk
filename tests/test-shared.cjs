@@ -36,7 +36,12 @@ class Element {
   showModal(){this.open=true;}
   close(){this.open=false;}
 }
-function app(android) {
+function app(android, initialNow = null) {
+  let frozenNow = initialNow;
+  class AppDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [frozenNow ?? Date.now()])); }
+    static now() { return frozenNow ?? Date.now(); }
+  }
   const elements=Object.fromEntries(idMatches.map(id=>[id,new Element()]));
   const doc={
     getElementById(id){assert.ok(elements[id],"unknown DOM id "+id);return elements[id];},
@@ -58,7 +63,7 @@ function app(android) {
   const win={addEventListener(){},scrollTo(){}};
   if(android)win.RDVAndroid=native;
   const ctx=vm.createContext({
-    console, Intl, Date, URL:BrowserURL, URLSearchParams, Blob, Math, Object, Set, JSON, Number, String, Array, RegExp, Error,
+    console, Intl, Date:AppDate, URL:BrowserURL, URLSearchParams, Blob, Math, Object, Set, JSON, Number, String, Array, RegExp, Error,
     document:doc,window:win,
     location:{hash:"",search:android?"?android=1":""},
     localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
@@ -67,7 +72,7 @@ function app(android) {
   vm.runInContext("window.RDV_DATA = " + JSON.stringify(fixture),ctx);
   for (const f of ["assets/portable-reference.js","app.js"]) vm.runInContext(read(f),ctx);
   const run=code=>vm.runInContext(code,ctx);
-  return {elements,store,browserExports,androidExports,run};
+  return {elements,store,browserExports,androidExports,run,setNow(value){frozenNow=value;}};
 }
 
 async function submit(x, fields) {
@@ -159,6 +164,84 @@ async function importFile(x, raw) {
   assert.equal(pc.elements["appointment-list"].children.length,1);
   pc.elements["reset-data"].onclick();
   assert.equal(pc.run("appointments[0].id"),"jobteaser-studapart-2024");
+
+  // Exact requested example and clock transitions, in both execution modes.
+  const parisNow = Date.parse("2026-12-26T14:19:00Z");
+  const demo = [
+    {id:"overlap",title:"Chevauchement",date:"2026-12-26",start:"13:30",end:"14:15",mode:"physical"},
+    {id:"boundary",title:"À 14 h",date:"2026-12-26",start:"14:00",end:"14:30"},
+    {id:"ongoing",title:"En cours",date:"2026-12-26",start:"14:50",end:"16:00"},
+    {id:"started",title:"Début passé",date:"2026-12-26",start:"15:00"},
+    {id:"next",title:"À 16 h",date:"2026-12-26",start:"16:00",end:"16:30"},
+    {id:"upper",title:"À 17 h",date:"2026-12-26",start:"17:00"},
+    {id:"outside",title:"Après la plage",date:"2026-12-26",start:"17:01"},
+    {id:"nohour",title:"Sans horaire",date:"2026-12-26",start:""},
+    {id:"tomorrow",title:"Demain",date:"2026-12-27",start:"15:00"},
+    {id:"yesterday",title:"Hier",date:"2026-12-25",start:"15:00"}
+  ];
+  for (const android of [false,true]) {
+    const x=app(android,parisNow), e=x.elements;
+    x.run("appointments=normalizeList("+JSON.stringify(demo)+");renderAll()");
+    const ids=()=>JSON.parse(x.run("JSON.stringify(matchingRows(readCriteria()).map(r=>r.id))"));
+    assert.equal(x.run("todayKey()"),"2026-12-26");
+    assert.equal(x.run("nowTime()"),"15:19");
+    assert.equal(e["live-clock"].textContent,"15:19:00");
+    e["quick-now"].onclick();
+    assert.equal(e["period"].value,"today");
+    assert.equal(e["time-from"].value,"14:00");
+    assert.equal(e["time-to"].value,"17:00");
+    assert.deepEqual(ids(),["boundary","ongoing","started","next","upper"]);
+    assert.equal(e["appointment-list"].children.length,5);
+    assert.ok(e["filter-summary"].textContent.includes("14h00 – 17h00"));
+    assert.equal(e["countdown-title"].textContent,"À 16 h");
+    assert.equal(e["cd-minutes"].textContent,"41");
+    assert.equal(e["cd-seconds"].textContent,"00");
+    // Intersect date/hour/status, and optionally include intervals overlapping the start.
+    e["include-overlap"].checked=true; e["include-overlap"].onchange();
+    assert.deepEqual(ids(),["overlap","boundary","ongoing","started","next","upper"]);
+    e["filter"].value="ongoing"; e["filter"].onchange();
+    assert.deepEqual(ids(),["ongoing"]);
+    // Time advances: no reload and no synthetic finish when duration is unknown.
+    x.setNow(Date.parse("2026-12-26T15:00:00Z")); x.run("tick()");
+    assert.deepEqual(ids(),["next"]);
+    assert.equal(e["appointment-list"].children.length,1);
+    assert.equal(e["countdown-title"].textContent,"À 17 h");
+    assert.equal(e["cd-hours"].textContent,"01");
+    assert.equal(x.run("state(appointments.find(r=>r.id==='started'))"),"started");
+    x.run("location.hash='#rdv/next';renderRoute()");
+    assert.equal(e["detail-status"].textContent,"En cours");
+    assert.equal(e["detail-timing-label"].textContent,"Fin dans");
+    assert.equal(e["detail-timing-value"].textContent,"00h 30m 00s");
+    x.setNow(Date.parse("2026-12-26T15:00:01Z")); x.run("tick()");
+    assert.equal(e["detail-timing-value"].textContent,"00h 29m 59s");
+    // Invalid ranges, open limits, tomorrow and unknown times.
+    e["reset-filters"].onclick();
+    e["period"].value="today";e["period"].onchange();
+    e["time-from"].value="17:00";e["time-to"].value="14:00";e["time-to"].onchange();
+    assert.equal(e["filter-error"].hidden,false);assert.deepEqual(ids(),[]);
+    e["time-from"].value="16:00";e["time-to"].value="";e["time-to"].onchange();
+    assert.ok(ids().includes("next"));assert.ok(!ids().includes("nohour"));
+    e["reset-filters"].onclick();
+    e["period"].value="tomorrow";e["period"].onchange();
+    assert.deepEqual(ids(),["tomorrow"]);
+    e["period"].value="custom";e["period"].onchange();
+    e["date-from"].value="2026-12-27";e["date-to"].value="2026-12-25";e["date-to"].onchange();
+    assert.equal(e["filter-error"].hidden,false);assert.deepEqual(ids(),[]);
+    e["reset-filters"].onclick();e["filter"].value="untimed";e["filter"].onchange();
+    assert.deepEqual(ids(),["nohour"]);
+    // Correct offsets across winter/summer and clock-change edge cases.
+    assert.equal(x.run("parisStamp('2026-12-26','15:19')"),parisNow);
+    assert.equal(x.run("parisStamp('2026-06-01','15:19')"),Date.parse("2026-06-01T13:19:00Z"));
+    assert.equal(x.run("parisStamp('2026-03-29','02:30')"),null);
+    assert.equal(x.run("parisStamp('2026-10-25','02:30')"),Date.parse("2026-10-25T00:30:00Z"));
+    assert.equal(x.run("durationText(1001)"),"00h 00m 02s");
+    assert.equal(x.run("aroundNow(Date.parse('2026-12-26T22:30:00Z')).to"),"23:59");
+    assert.equal(x.run("aroundNow(Date.parse('2026-12-26T23:05:00Z')).from"),"00:00");
+    x.run("appointments=normalizeList([{id:'past',title:'Passé',date:'2020-01-01',start:'10:00'}]);renderAll()");
+    assert.equal(e["countdown-empty"].hidden,false);
+    assert.equal(e["countdown-digits"].hidden,true);
+  }
+  console.log("OK — filtres 14h–17h à 15h19, chevauchement, états temps réel, compte à rebours, heures de Paris hiver/été, PC et Android.");
 
   for(const name of ["index.html","style.css","app.js","rdv-data.js","assets/rdv-icon.png","assets/portable-reference.js","assets/jobteaser-studapart.webp"])
     assert.ok(fs.existsSync(path.join(root,name)),name);

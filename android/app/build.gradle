@@ -16,7 +16,7 @@ android {
         minSdk 23
         targetSdk 34
         versionCode(Integer.parseInt(buildNumber))
-        versionName('2.1.' + buildNumber)
+        versionName('2.2.' + buildNumber)
     }
 
     signingConfigs {

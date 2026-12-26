@@ -210,3 +210,67 @@ img.brand-mark { display: block; object-fit: cover; padding: 0; }
 @media (max-width: 650px) {
   input, select, textarea { font-size: 16px; }
 }
+
+/* V2.2 — real-time agenda, countdown and precise time filtering */
+.live-panel { display: grid; grid-template-columns: minmax(155px,.75fr) minmax(0,2fr); gap: 0; border: 1px solid #536353; border-radius: 14px; background: linear-gradient(110deg,#22363f,#192a36); margin-top: 16px; overflow: hidden; }
+.live-clock, .live-countdown { padding: 18px 22px; min-width: 0; }
+.live-clock { border-right: 1px solid #41545b; display: grid; gap: 3px; align-content: center; }
+.live-eyebrow { font-size: .73rem; font-weight: 680; letter-spacing: .07em; text-transform: uppercase; color: var(--gold); display: inline-flex; gap: 7px; align-items: center; }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.live-clock-digits { font-size: clamp(1.7rem,2.65vw,2.65rem); line-height: 1.15; font-weight: 680; letter-spacing: -.055em; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.live-caption { font-size: .81rem; color: var(--muted); line-height: 1.4; }
+.live-countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; justify-content: space-between; }
+.live-target { min-width: 0; flex: 1 1 170px; display: grid; gap: 4px; }
+.countdown-title { border: 0; min-height: 0; padding: 0; background: none; text-align: left; justify-content: flex-start; font-size: 1.04rem; overflow-wrap: anywhere; color: var(--text); font-weight: 680; }
+.countdown-title:hover { color: var(--gold); text-decoration: underline; }
+.countdown-digits { display: flex; align-items: flex-start; justify-content: flex-end; gap: 5px; font-variant-numeric: tabular-nums; }
+.countdown-digits div { min-width: 46px; text-align: center; display: grid; gap: 3px; padding: 8px 7px 5px; border: 1px solid #53645d; border-radius: 8px; background: #15252f; }
+.countdown-digits strong { color: var(--gold); font-size: 1.43rem; font-weight: 680; line-height: 1; }
+.countdown-digits small { color: #b6c4ca; font-size: .63rem; font-weight: 550; line-height: 1.2; }
+.countdown-digits i { font-style: normal; color: var(--gold); padding-top: 7px; opacity: .8; }
+.countdown-empty { color: var(--muted); font-size: .85rem; flex: 1 1 190px; text-align: right; }
+.filter-panel { border: 1px solid var(--border); background: #12222e; border-radius: 12px; padding: 14px; display: grid; gap: 12px; margin-bottom: 17px; }
+.filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.filter-heading h3 { font-size: .98rem; letter-spacing: -.01em; }
+.filter-timezone { font-size: .72rem; color: var(--muted); }
+.quick-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-chip { background: #1d303e; border: 1px solid #425561; color: var(--text); font-size: .78rem; min-height: 34px; padding: 7px 10px; border-radius: 8px; }
+.filter-chip:hover { background: #2a3d48; border-color: var(--gold); }
+.filter-chip.active { color: var(--gold); border-color: #9c8154; background: #353329; }
+.filter-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.filter-panel label { min-width: 0; font-size: .8rem; color: #c9d5db; font-weight: 600; }
+.filter-panel input:not([type=checkbox]), .filter-panel select { display: block; width: 100%; margin-top: 5px; min-width: 0; background: #152733; border-color: #485b66; }
+.check-filter { display: flex; align-items: center; gap: 8px; line-height: 1.35; }
+.check-filter input { width: 17px; height: 17px; min-height: 0; accent-color: var(--gold); padding: 0; flex: 0 0 17px; }
+.filter-sort label { display: block; }
+.filter-summary { font-size: .78rem; line-height: 1.4; color: var(--gold); background: #25322f; border-left: 2px solid #c1a06d; padding: 9px 10px; border-radius: 5px; }
+.filter-error { color: #f6aaa3; font-size: .81rem; }
+.badge.ongoing { background: #493c24; color: #ffe1a3; border-color: #8c7445; }
+.badge.started { background: #34404a; color: #c7d0d6; border-color: #50616d; }
+.badge.untimed { background: #263745; color: #b6c4ce; border-color: #465967; }
+.row-timer { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 600; font-size: .77rem; line-height: 1.3; }
+.detail-timing { display: inline-flex; flex-direction: column; gap: 6px; border: 1px solid #637166; border-radius: 10px; background: #152733; margin-top: 17px; padding: 11px 15px; }
+.detail-timing strong { color: var(--gold); font-size: 1.24rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
+@media (max-width: 850px) {
+  .live-panel { grid-template-columns: minmax(140px,.8fr) minmax(0,1.8fr); }
+  .live-clock,.live-countdown { padding: 14px 16px; }
+}
+@media (max-width: 650px) {
+  .live-panel { grid-template-columns: 1fr; margin-top: 12px; }
+  .live-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 11px; border-right: 0; border-bottom: 1px solid #40545b; padding: 12px 14px; }
+  .live-clock .live-eyebrow { font-size: .67rem; }
+  .live-clock-digits { font-size: 1.65rem; margin-left: auto; }
+  .live-clock .live-caption { flex-basis: 100%; font-size: .73rem; }
+  .live-countdown { gap: 10px; padding: 14px; align-items: flex-start; }
+  .countdown-empty { text-align: left; flex-basis: 100%; }
+  .countdown-digits { margin-left: 0; justify-content: flex-start; width: 100%; }
+  .countdown-digits div { flex: 1; min-width: 0; }
+  .countdown-digits strong { font-size: 1.4rem; }
+  .filter-panel { padding: 12px; gap: 11px; }
+  .filter-grid { gap: 8px; }
+  .filter-panel label { font-size: .76rem; }
+  .filter-panel select, .filter-panel input:not([type=checkbox]) { font-size: 14px; padding: 10px 8px; }
+  .filter-chip { font-size: .72rem; }
+}
+@media (max-width: 370px) { .filter-grid { grid-template-columns: 1fr; } }
+@media print { .live-panel,.filter-panel { display: none!important; } }

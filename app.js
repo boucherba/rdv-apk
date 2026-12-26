@@ -5,19 +5,60 @@ const STORAGE_KEY = "grand-line-rdv-v2";
 const IS_ANDROID = new URLSearchParams(location.search).get("android") === "1";
 let nativeSavePending = null;
 const MODES = { physical: "Présentiel", online: "En ligne", unknown: "À préciser" };
-const FILTERS = new Set(["all", "future", "today", "past"]);
+const FILTERS = new Set(["all", "future", "ongoing", "past", "untimed"]);
+const PERIODS = new Set(["all", "today", "tomorrow", "week", "custom"]);
 const PARIS = "Europe/Paris";
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { timeZone: PARIS, year: "numeric", month: "2-digit", day: "2-digit" });
 const timeFormatter = new Intl.DateTimeFormat("fr-FR", { timeZone: PARIS, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const clockFormatter = new Intl.DateTimeFormat("fr-FR", { timeZone: PARIS, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const parisWallFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: PARIS, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const stampCache = new Map();
 const formatLong = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const formatMonth = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "long", year: "numeric" });
 const shortMonth = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "short" });
 
-function todayKey() {
-  const p = Object.fromEntries(dateFormatter.formatToParts(new Date()).map(x => [x.type, x.value]));
+function todayKey(now = Date.now()) {
+  const p = Object.fromEntries(dateFormatter.formatToParts(new Date(now)).map(x => [x.type, x.value]));
   return p.year + "-" + p.month + "-" + p.day;
 }
-function nowTime() { return timeFormatter.format(new Date()); }
+function nowTime(now = Date.now()) { return timeFormatter.format(new Date(now)); }
+// Resolve a Paris wall-clock date/time to an instant, including changing UTC offsets.
+// At an autumn clock overlap use the first occurrence; a nonexistent spring time
+// has no countdown instead of being silently shifted.
+function parisParts(now) {
+  return Object.fromEntries(parisWallFormatter.formatToParts(new Date(now)).map(x => [x.type, x.value]));
+}
+function parisStamp(date, time) {
+  if (!validDate(date) || !validTime(time)) return null;
+  const key = date + "T" + time;
+  if (stampCache.has(key)) return stampCache.get(key);
+  const desired = Date.parse(key + ":00Z");
+  const offsets = new Set([-86400000, 0, 86400000].map(delta => {
+    const instant = desired + delta, p = parisParts(instant);
+    const wall = Date.parse(p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute + ":" + p.second + "Z");
+    return wall - instant;
+  }));
+  const candidates = [...offsets].map(offset => desired - offset).filter(t => {
+    const p = parisParts(t);
+    return p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute === key;
+  }).sort((a,b) => a-b);
+  const stamp = candidates.length ? candidates[0] : null;
+  if (stampCache.size > 8192) stampCache.clear();
+  stampCache.set(key, stamp);
+  return stamp;
+}
+function shiftDate(date, days) {
+  const d = asDate(date); d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0,10);
+}
+function durationParts(ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return [Math.floor(sec / 86400), Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60];
+}
+function durationText(ms) {
+  const [d,h,m,s] = durationParts(ms), pad = n => String(n).padStart(2,"0");
+  return (d ? d + "j " : "") + pad(h) + "h " + pad(m) + "m " + pad(s) + "s";
+}
 function asDate(key) { return new Date(key + "T12:00:00Z"); }
 function longDate(key) { return formatLong.format(asDate(key)); }
 function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : ""; }
@@ -89,7 +130,9 @@ try {
   storageProblem = true;
 }
 let filter = "all";
-let chosenDay = "";
+let period = "all";
+let rowTimers = [];
+let lastClockSignature = "";
 let month = asDate(todayKey());
 month.setUTCDate(1);
 let selectedId = null;
@@ -97,7 +140,6 @@ let view = "list";
 let editingId = null;
 let editingImage = "";
 let toastTimer;
-let clockDay = todayKey();
 
 function toast(message) {
   $("toast").textContent = message;
@@ -148,23 +190,132 @@ function persist(next) {
 function setStorageLabel() {
   $("storage-label").textContent = storageProblem ? "Stockage local indisponible" : localMode ? "Modifications locales" : "Données du site";
 }
-function state(r, today = todayKey()) {
+function timedInfo(r) {
+  const start = parisStamp(r.date, r.start);
+  const rawEnd = parisStamp(r.date, r.end);
+  return {start, end: start !== null && rawEnd !== null && rawEnd > start ? rawEnd : null};
+}
+function state(r, now = Date.now(), today = todayKey(now)) {
   if (r.date > today) return "future";
   if (r.date < today) return "past";
-  return "today";
+  const {start,end} = timedInfo(r);
+  if (start === null) return "untimed";
+  if (now < start) return "future";
+  if (end === null) return "started";
+  return now < end ? "ongoing" : "past";
 }
-function statusLabel(s) { return { future: "À venir", today: "Aujourd’hui", past: "Passé" }[s]; }
-function badge(el, r) {
-  const s = state(r); el.className = "badge " + s; el.textContent = statusLabel(s);
+function statusLabel(s) { return { future: "À venir", ongoing: "En cours", started: "Début passé", untimed: "Heure à préciser", past: "Passé" }[s] || "À préciser"; }
+function badge(el, r, now = Date.now(), today = todayKey(now)) {
+  const s = state(r,now,today); el.className = "badge " + s; el.textContent = statusLabel(s);
+}
+function matchesStatus(r, value, now, today) {
+  if (value === "all") return true;
+  if (value === "untimed") return timedInfo(r).start === null;
+  const s = state(r,now,today);
+  return value === "past" ? (s === "past" || s === "started") : s === value;
 }
 function dateOrder(a, b) { return a.date.localeCompare(b.date) || (a.start || "99:99").localeCompare(b.start || "99:99") || a.title.localeCompare(b.title, "fr"); }
-function ordered() {
-  const today = todayKey(), active = appointments.filter(r => r.date >= today).sort(dateOrder);
-  return active.concat(appointments.filter(r => r.date < today).sort((a,b) => dateOrder(b,a)));
+function ordered(now = Date.now(), source = appointments, sort = "priority") {
+  if (sort === "asc") return [...source].sort(dateOrder);
+  if (sort === "desc") return [...source].sort((a,b) => dateOrder(b,a));
+  const today = todayKey(now);
+  const priority = r => { const s = state(r,now,today); return s === "ongoing" ? 0 : (s === "future" || s === "untimed") ? 1 : 2; };
+  return [...source].sort((a,b) => priority(a)-priority(b) || (priority(a)===2 ? dateOrder(b,a) : dateOrder(a,b)));
 }
-function nextRdv() {
-  const today = todayKey(), now = nowTime();
-  return appointments.filter(r => r.date > today || (r.date === today && (!r.start || (r.end || r.start) >= now))).sort(dateOrder)[0];
+function nextRdv(now = Date.now()) {
+  const today = todayKey(now);
+  return appointments.filter(r => ["future","untimed"].includes(state(r,now,today))).sort(dateOrder)[0];
+}
+function countdownTarget(now = Date.now()) {
+  let upcoming = null, ongoing = null;
+  for (const r of appointments) {
+    const {start,end} = timedInfo(r);
+    if (start !== null && start > now && (!upcoming || start < upcoming.at)) {
+      upcoming = {rdv:r, at:start, kind:"start"};
+    } else if (start !== null && start <= now && end !== null && end > now && (!ongoing || end < ongoing.at)) {
+      ongoing = {rdv:r, at:end, kind:"end"};
+    }
+  }
+  return upcoming || ongoing;
+}
+function countdownFor(r, now = Date.now()) {
+  const {start,end} = timedInfo(r);
+  if (start !== null && start > now) return {at:start, label:"Début dans", prefix:"Dans "};
+  if (start !== null && start <= now && end !== null && end > now) return {at:end, label:"Fin dans", prefix:"Fin dans "};
+  return null;
+}
+function aroundNow(now = Date.now()) {
+  const hour = Number(nowTime(now).slice(0,2));
+  return {from:String(Math.max(0,hour-1)).padStart(2,"0")+":00",to:hour+2>=24?"23:59":String(hour+2).padStart(2,"0")+":00"};
+}
+function dateRange(now = Date.now()) {
+  const today = todayKey(now);
+  if (period === "today") return [today,today];
+  if (period === "tomorrow") { const d = shiftDate(today,1); return [d,d]; }
+  if (period === "week") return [today,shiftDate(today,6)];
+  if (period === "custom") return [$("date-from").value,$("date-to").value];
+  return ["",""];
+}
+function selectedDay(now = Date.now()) {
+  const [from,to] = dateRange(now);
+  return from && from===to && validDate(from) ? from : "";
+}
+function readCriteria(now = Date.now()) {
+  const [fromDate,toDate] = dateRange(now);
+  const fromTime = $("time-from").value, toTime = $("time-to").value;
+  const q = searchText($("search").value.trim());
+  let error = "";
+  if ((fromDate && !validDate(fromDate)) || (toDate && !validDate(toDate))) error = "Renseigne des dates valides.";
+  else if (fromDate && toDate && fromDate > toDate) error = "La date de fin doit être après ou égale à la date de début.";
+  else if ((fromTime && !validTime(fromTime)) || (toTime && !validTime(toTime))) error = "Renseigne des heures valides.";
+  else if (fromTime && toTime && fromTime > toTime) error = "L’heure de fin doit être après ou égale à l’heure de début.";
+  return {fromDate,toDate,fromTime,toTime,status:filter,overlap:!!$("include-overlap").checked,sort:$("sort-order").value || "priority",q,error};
+}
+function matchesCriteria(r, c, now, today) {
+  if (c.error) return false;
+  if (c.fromDate && r.date < c.fromDate || c.toDate && r.date > c.toDate) return false;
+  if (!matchesStatus(r,c.status,now,today)) return false;
+  if (c.fromTime || c.toTime) {
+    // By default compare the start (both limits inclusive). Optional overlap
+    // also includes a known interval extending into the range.
+    if (timedInfo(r).start === null) return false;
+    const from = c.fromTime || "00:00", to = c.toTime || "23:59";
+    const inside = r.start >= from && r.start <= to;
+    const overlaps = c.overlap && timedInfo(r).end !== null && r.start <= to && r.end > from;
+    if (!inside && !overlaps) return false;
+  }
+  return !c.q || searchText([r.title,r.place,r.address,r.notes,r.date,r.start,r.end,MODES[r.mode]].join(" ")).includes(c.q);
+}
+function matchingRows(c, now = Date.now()) {
+  const today = todayKey(now);
+  return ordered(now,appointments.filter(r => matchesCriteria(r,c,now,today)),c.sort);
+}
+function renderFilterControls(now = Date.now()) {
+  $("period").value = period; $("filter").value = filter;
+  $("custom-dates").hidden = period !== "custom";
+  const c = readCriteria(now), around = aroundNow(now);
+  $("quick-now").textContent = "Autour de maintenant · "+around.from.replace(":","h")+" – "+around.to.replace(":","h");
+  const active = {
+    "quick-today": period==="today" && filter==="all" && !c.fromTime && !c.toTime,
+    "quick-now": period==="today" && filter==="all" && c.fromTime===around.from && c.toTime===around.to,
+    "quick-future": period==="all" && filter==="future" && !c.fromTime && !c.toTime
+  };
+  Object.entries(active).forEach(([id,v]) => { $(id).classList.toggle("active",v); $(id).setAttribute("aria-pressed",String(v)); });
+}
+function filterSummary(c, now = Date.now()) {
+  const parts = [];
+  if (period==="today") parts.push("Aujourd’hui");
+  else if (period==="tomorrow") parts.push("Demain");
+  else if (period==="week") parts.push("7 prochains jours");
+  else if (period==="custom" && (c.fromDate || c.toDate) && !c.error) {
+    if (c.fromDate && c.fromDate===c.toDate) parts.push(cap(longDate(c.fromDate)));
+    else if(c.fromDate && c.toDate) parts.push("Du "+longDate(c.fromDate)+" au "+longDate(c.toDate));
+    else if(c.fromDate) parts.push("À partir du "+longDate(c.fromDate));
+    else parts.push("Jusqu’au "+longDate(c.toDate));
+  }
+  if (c.fromTime || c.toTime) parts.push((c.fromTime || "00:00").replace(":","h")+" – "+(c.toTime || "23:59").replace(":","h")+(c.overlap ? " (chevauchement inclus)" : ""));
+  if (c.status!=="all") parts.push(c.status==="past" ? "Passés / début passé" : c.status==="untimed" ? "Sans horaire" : statusLabel(c.status));
+  return parts.join(" · ");
 }
 function el(tag, className, value) {
   const node = document.createElement(tag);
@@ -195,31 +346,37 @@ function renderRoute() {
   renderAll();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
-function renderHeader() {
-  const today = todayKey(), date = asDate(today);
+function renderHeader(now = Date.now()) {
+  const today = todayKey(now), date = asDate(today);
   $("today-label").textContent = longDate(today);
   $("hero-day").textContent = String(date.getUTCDate()).padStart(2, "0");
   $("hero-month").textContent = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "long" }).format(date);
   $("nav-count").textContent = appointments.length;
   setStorageLabel();
 }
-function renderStats() {
+function renderStats(now = Date.now()) {
+  const today = todayKey(now), c = readCriteria(now);
   $("stat-all").textContent = appointments.length;
-  for (const f of ["future","today","past"]) $("stat-" + f).textContent = appointments.filter(r => state(r) === f).length;
+  $("stat-future").textContent = appointments.filter(r => matchesStatus(r,"future",now,today)).length;
+  $("stat-today").textContent = appointments.filter(r => r.date === today).length;
+  $("stat-past").textContent = appointments.filter(r => matchesStatus(r,"past",now,today)).length;
   document.querySelectorAll("[data-filter]").forEach(b => {
-    const active = b.dataset.filter === filter && !chosenDay;
+    const active = !c.fromTime && !c.toTime && (b.dataset.filter==="today" ? (period==="today" && filter==="all") : (period==="all" && b.dataset.filter===filter));
     b.classList.toggle("selected", active);
     b.setAttribute("aria-pressed", String(active));
   });
-  $("filter").value = filter;
+  renderFilterControls(now);
 }
-function renderList() {
-  const q = searchText($("search").value.trim());
-  const rows = ordered().filter(r => (filter === "all" || state(r) === filter) && (!chosenDay || r.date === chosenDay) && (!q || searchText([r.title, r.place, r.address, r.notes, r.date, MODES[r.mode]].join(" ")).includes(q)));
+function renderList(now = Date.now()) {
+  const today = todayKey(now), c = readCriteria(now), rows = matchingRows(c,now);
   const list = $("appointment-list");
-  list.replaceChildren();
-  $("count-label").textContent = chosenDay ? cap(longDate(chosenDay)) + " · " + rows.length + " RDV" : rows.length + " rendez-vous" + (rows.length === 1 ? "" : " affichés");
-  $("clear-day").hidden = !chosenDay;
+  list.replaceChildren(); rowTimers=[];
+  $("count-label").textContent = rows.length + " rendez-vous affiché" + (rows.length === 1 ? "" : "s") + " sur " + appointments.length;
+  const summary=filterSummary(c,now);
+  $("filter-summary").textContent=summary;
+  $("filter-summary").hidden=!summary || !!c.error;
+  $("filter-error").textContent=c.error;
+  $("filter-error").hidden=!c.error;
   for (const r of rows) {
     const row = el("button", "appointment-row");
     row.type = "button";
@@ -232,19 +389,22 @@ function renderList() {
     const title = el("strong", "", r.title);
     const meta = el("span", "appointment-meta");
     meta.append(el("span","",timeLabel(r)), el("span","","·"), el("span","",MODES[r.mode]));
-    main.append(title, meta);
+    const timer = el("span","row-timer");
+    main.append(title, meta, timer);
     const end = el("span", "row-end");
     const status = el("span", "badge");
-    badge(status,r);
+    badge(status,r,now,today);
     const chevron = el("span","chevron","›"); chevron.setAttribute("aria-hidden","true");
     end.append(status,chevron);
     row.append(tile,main,end); list.append(row);
+    rowTimers.push({rdv:r,node:timer});
   }
   $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = appointments.length ? "Aucun résultat pour les filtres sélectionnés." : "Crée ton premier rendez-vous pour commencer ton agenda.";
+  $("empty-text").textContent = c.error ? "Corrige la plage sélectionnée pour afficher les rendez-vous." : appointments.length ? "Aucun résultat pour les filtres sélectionnés." : "Crée ton premier rendez-vous pour commencer ton agenda.";
   $("empty-action").textContent = appointments.length ? "Voir tous les RDV" : "Nouveau RDV";
+  updateRowTimers(now);
 }
-function renderCalendar() {
+function renderCalendar(now = Date.now()) {
   const grid = $("calendar-grid");
   grid.replaceChildren();
   $("calendar-month").textContent = formatMonth.format(month);
@@ -253,7 +413,7 @@ function renderCalendar() {
   for (let i = 0; i < offset; i++) grid.append(el("span"));
   const y = month.getUTCFullYear(), m = month.getUTCMonth();
   const total = new Date(Date.UTC(y,m+1,0)).getUTCDate();
-  const today = todayKey();
+  const today = todayKey(now), chosenDay = selectedDay(now);
   for (let i=1;i<=total;i++) {
     const date = new Date(Date.UTC(y,m,i,12)).toISOString().slice(0,10);
     const count = appointments.filter(r => r.date === date).length;
@@ -265,10 +425,14 @@ function renderCalendar() {
     b.setAttribute("aria-label",longDate(date) + (count ? ", " + count + " rendez-vous" : ""));
     b.setAttribute("aria-pressed",String(date===chosenDay));
     if (date === today) b.setAttribute("aria-current","date");
-    b.onclick = () => { chosenDay = chosenDay === date ? "" : date; filter = "all"; renderStats(); renderList(); renderCalendar(); };
+    b.onclick = () => {
+      if (selectedDay() === date) { period="all"; }
+      else { period="custom"; $("date-from").value=date; $("date-to").value=date; }
+      filter="all"; refreshFilters();
+    };
     grid.append(b);
   }
-  const next = nextRdv(), target = $("next-appointment");
+  const next = nextRdv(now), target = $("next-appointment");
   target.replaceChildren();
   if (!next) target.textContent = "Aucun rendez-vous à venir.";
   else {
@@ -290,6 +454,7 @@ function renderDetail() {
   $("detail-content").hidden = !r;
   if (!r) return;
   badge($("detail-status"),r);
+  updateDetailTimer(r,Date.now());
   $("detail-title").textContent=r.title;
   $("detail-lead").textContent=cap(longDate(r.date))+" · "+timeLabel(r);
   $("detail-date").textContent=cap(longDate(r.date));
@@ -350,15 +515,86 @@ function renderDetail() {
     $("map-address").textContent=r.place || "";
   }
 }
+function updateRowTimers(now = Date.now()) {
+  for (const {rdv,node} of rowTimers) {
+    const timer = countdownFor(rdv,now);
+    node.hidden = !timer;
+    node.textContent = timer ? timer.prefix + durationText(timer.at-now) : "";
+  }
+}
+function updateDetailTimer(r, now = Date.now()) {
+  const timer = countdownFor(r,now);
+  $("detail-timing").hidden=!timer;
+  if (timer) { $("detail-timing-label").textContent=timer.label; $("detail-timing-value").textContent=durationText(timer.at-now); }
+}
+function updateLive(now = Date.now()) {
+  $("live-clock").textContent = clockFormatter.format(new Date(now));
+  $("live-date").textContent = cap(longDate(todayKey(now)));
+  const target = countdownTarget(now);
+  $("countdown-title").hidden=!target;
+  $("countdown-digits").hidden=!target;
+  $("countdown-empty").hidden=!!target;
+  $("countdown-label").textContent=target?.kind==="end"?"Fin du rendez-vous en cours":"Prochain rendez-vous";
+  $("countdown-date").textContent=target ? cap(longDate(target.rdv.date))+" · "+timeLabel(target.rdv)+(target.kind==="end" ? " · fin dans" : " · début dans") : "";
+  if (target) {
+    $("countdown-title").textContent=target.rdv.title;
+    $("countdown-title").onclick=()=>navigateTo(target.rdv.id);
+    const [d,h,m,sec]=durationParts(target.at-now);
+    const pad=n=>String(n).padStart(2,"0");
+    $("cd-days").textContent=pad(d); $("cd-hours").textContent=pad(h); $("cd-minutes").textContent=pad(m); $("cd-seconds").textContent=pad(sec);
+  } else {
+    $("countdown-title").textContent=""; $("countdown-title").onclick=null;
+  }
+  updateRowTimers(now);
+  if (view==="detail") {
+    const r=appointments.find(x=>x.id===selectedId);
+    if(r) { badge($("detail-status"),r,now,todayKey(now)); updateDetailTimer(r,now); }
+  }
+}
+function clockSignature(now = Date.now()) {
+  const today=todayKey(now);
+  return today+"|"+nowTime(now).slice(0,2)+"|"+appointments.map(r=>r.id+":"+state(r,now,today)).join("|");
+}
+function tick(now = Date.now()) {
+  const current=clockSignature(now);
+  if(current!==lastClockSignature) {
+    lastClockSignature=current;
+    renderHeader(now); renderStats(now); renderList(now); renderCalendar(now);
+  }
+  updateLive(now);
+}
 function renderAll() {
-  renderHeader(); renderStats(); renderList(); renderCalendar();
+  const now=Date.now();
+  renderHeader(now); renderStats(now); renderList(now); renderCalendar(now);
   if (view==="detail") renderDetail();
+  lastClockSignature=clockSignature(now); updateLive(now);
+}
+function alignCalendar(date) {
+  if(validDate(date)) { month=asDate(date); month.setUTCDate(1); }
+}
+function refreshFilters(now = Date.now()) {
+  renderStats(now); renderList(now); renderCalendar(now); updateLive(now);
+}
+function resetAdvanced() {
+  filter="all"; period="all";
+  $("date-from").value=""; $("date-to").value="";
+  $("time-from").value=""; $("time-to").value="";
+  $("include-overlap").checked=false; $("sort-order").value="priority";
 }
 function clearFilters() {
-  filter="all"; chosenDay=""; $("search").value=""; renderStats(); renderList(); renderCalendar();
+  resetAdvanced(); $("search").value=""; refreshFilters();
 }
 function selectFilter(f) {
-  filter=FILTERS.has(f)?f:"all"; chosenDay=""; renderStats(); renderList(); renderCalendar();
+  resetAdvanced();
+  if (f==="today") { period="today"; $("sort-order").value="asc"; alignCalendar(todayKey()); }
+  else filter=FILTERS.has(f)?f:"all";
+  refreshFilters();
+}
+function pickAroundNow(now = Date.now()) {
+  resetAdvanced(); period="today"; const range=aroundNow(now);
+  $("time-from").value=range.from; $("time-to").value=range.to;
+  $("sort-order").value="asc"; alignCalendar(todayKey(now));
+  refreshFilters(now);
 }
 function updateAddressField() {
   $("address-field").hidden = $("f-mode").value === "online";
@@ -370,7 +606,7 @@ function openForm(id = null) {
   $("rdv-form").reset();
   $("form-title").textContent=r?"Modifier le rendez-vous":"Nouveau rendez-vous";
   $("f-title").value=r?.title || "";
-  $("f-date").value=r?.date || chosenDay || todayKey();
+  $("f-date").value=r?.date || selectedDay() || todayKey();
   $("f-start").value=r?.start || "";
   $("f-end").value=r?.end || "";
   $("f-mode").value=r?.mode || "unknown";
@@ -404,6 +640,8 @@ $("rdv-form").addEventListener("submit",async e=>{
   try {
     const start=$("f-start").value,end=$("f-end").value, link=$("f-link").value.trim();
     if (end && (!start || end <= start)) throw new Error("L’heure de fin doit être après l’heure de début.");
+    const formDate=$("f-date").value;
+    if ((start && parisStamp(formDate,start)===null) || (end && parisStamp(formDate,end)===null)) throw new Error("Cette heure n’existe pas à Paris à cette date (changement d’heure).");
     if (link && !safeURL(link)) throw new Error("Le lien doit commencer par https:// ou http://.");
     const file=$("f-image").files[0];
     const image=file?await fileToImage(file):editingImage;
@@ -437,13 +675,24 @@ document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{
   else navigateTo(appointments.some(r=>r.id===selectedId)?selectedId:ordered()[0]?.id || "aucun");
 });
 document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{selectFilter(b.dataset.filter);});
-$("search").oninput=renderList;
-$("filter").onchange=()=>selectFilter($("filter").value);
-$("clear-day").onclick=()=>{chosenDay="";renderStats();renderList();renderCalendar();};
+$("search").oninput=()=>renderList();
+$("filter").onchange=()=>{filter=FILTERS.has($("filter").value)?$("filter").value:"all";refreshFilters();};
+$("period").onchange=()=>{
+  period=PERIODS.has($("period").value)?$("period").value:"all";
+  if(period==="custom" && !$("date-from").value && !$("date-to").value) { $("date-from").value=todayKey(); $("date-to").value=todayKey(); }
+  if(period!=="all") alignCalendar(dateRange()[0] || dateRange()[1]);
+  refreshFilters();
+};
+for(const id of ["date-from","date-to"]) $(id).onchange=()=>{alignCalendar($(id).value);refreshFilters();};
+for(const id of ["time-from","time-to","include-overlap","sort-order"]) $(id).onchange=()=>refreshFilters();
+$("quick-today").onclick=()=>selectFilter("today");
+$("quick-now").onclick=()=>pickAroundNow();
+$("quick-future").onclick=()=>selectFilter("future");
+$("reset-filters").onclick=clearFilters;
 $("empty-action").onclick=()=>appointments.length?clearFilters():openForm();
 $("prev-month").onclick=()=>{month.setUTCMonth(month.getUTCMonth()-1);renderCalendar();};
 $("next-month").onclick=()=>{month.setUTCMonth(month.getUTCMonth()+1);renderCalendar();};
-$("calendar-today").onclick=()=>{month=asDate(todayKey());month.setUTCDate(1);chosenDay=todayKey();filter="all";renderStats();renderList();renderCalendar();};
+$("calendar-today").onclick=()=>{month=asDate(todayKey());month.setUTCDate(1);period="today";filter="all";refreshFilters();};
 
 $("export-json").onclick=async()=>{
   if (await download("mes-rdv-sauvegarde.json",JSON.stringify({ version:2,appointments },null,2),"application/json")) {
@@ -496,10 +745,7 @@ window.addEventListener("storage",e=>{
   try {appointments=e.newValue===null?initialData():normalizeList(JSON.parse(e.newValue));localMode=e.newValue!==null;storageProblem=false;renderAll();}
   catch {toast("Une autre fenêtre a modifié les données, mais leur format est invalide.");}
 });
-setInterval(()=>{
-  const today=todayKey();
-  if(today!==clockDay){clockDay=today;renderAll();}
-  else if(view==="list")renderCalendar();
-},60000);
+setInterval(()=>tick(),1000);
+document.addEventListener("visibilitychange",()=>tick());
 renderRoute();
 if (storageProblem) toast("Données locales non accessibles. Les rendez-vous du site sont affichés.");

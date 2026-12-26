@@ -1,8 +1,19 @@
-# RDV — Grand Line V2 pour GitHub Pages et Android
+# RDV — Grand Line V2.2 pour Android et GitHub Pages
 
 **Un seul projet, deux versions de la même interface.** L'application Android s'appelle **RDV** et le workflow GitHub Actions produit un fichier installable nommé exactement **rdv.apk**. L'icône originale générée pour ce projet est inspirée de l'aventure pirate de One Piece (chapeau de paille et boussole).
 
 La version Android embarque les fichiers GitHub Pages, donc l'agenda fonctionne hors connexion. Internet reste nécessaire pour ouvrir les liens externes et afficher Google Maps. Il n'y a pas de serveur ni de synchronisation automatique.
+
+## Nouveautés V2.2 : compte à rebours et filtres précis
+
+- Horloge Europe/Paris en direct, avec les secondes, même si le téléphone ou le PC est dans un autre fuseau.
+- Compte à rebours global jusqu'au prochain rendez-vous dont l'heure de début est connue. S'il n'y en a pas mais qu'un RDV est en cours avec une heure de fin, le compteur indique sa fin.
+- Compte à rebours individuel dans l'agenda et sur la fiche détaillée : début à venir ou fin d'un rendez-vous en cours. Les états se mettent à jour automatiquement.
+- Filtres combinables : aujourd'hui, demain, 7 prochains jours, dates personnalisées, état (à venir, en cours, passé ou sans horaire), heures de début et recherche. Tri par priorité ou date/heure.
+- Le bouton **Autour de maintenant** prend l'heure actuelle de Paris, arrondie à l'heure inférieure, puis sélectionne aujourd'hui de 1 heure avant à 2 heures après (bornes limitées à 00h00–23h59). Par exemple à **15h19**, il applique **14h00–17h00**. La plage choisie reste fixe tant que tu ne modifies pas les heures ou ne recliques pas sur le bouton.
+- Pour régler une plage manuellement, choisis **Aujourd'hui** dans Période, **Tous les états** si tu veux aussi voir les RDV déjà passés, renseigne **14:00** et **17:00**. Par défaut, les heures de début sont comparées avec bornes incluses. Coche **Inclure aussi les rendez-vous qui chevauchent la plage** pour inclure par exemple un RDV 13h30–14h15. Un RDV sans heure n'est pas inclus dans une recherche par heure.
+- Un RDV sans heure de fin dont le début est atteint est marqué **Début passé**, sans supposer qu'il est terminé. Son compte à rebours s'arrête au début. Les horloges utilisent l'heure de Paris et les décalages été/hiver.
+- **Réinitialiser** efface seulement les filtres (pas les rendez-vous). La sauvegarde JSON reste au format version 2 : tes anciens fichiers et tes données locales sont compatibles.
 
 ## 1. Mettre le ZIP dans ton dépôt GitHub
 
@@ -102,3 +113,7 @@ Le premier RDV est toujours le tirage au sort JobTeaser × Studapart du 28 mars 
 ## Vérification
 
 Les tests de logique effectués sur le JavaScript couvrent le parcours PC → Android → PC, les anciennes sauvegardes V2, les images portables, les adresses/cartes, les liens, l'export GitHub et le stockage. Le workflow réalise la compilation et la vérification effective de l'APK sur GitHub Actions. Un test d'installation sur ton téléphone reste nécessaire après la première compilation.
+
+### Mise à jour du dépôt rdv-apk
+
+Copie le contenu de cette archive à la racine du dépôt **https://github.com/boucherba/rdv-apk**, en conservant ton fichier `rdv-data.js` si tu l'as personnalisé depuis l'export. Fais un commit vers main. L'action **Compiler RDV Android** démarre et publie l'artefact rdv contenant `rdv.apk`. Exporte toujours ton JSON avant de désinstaller une ancienne APK si les signatures sont différentes.
