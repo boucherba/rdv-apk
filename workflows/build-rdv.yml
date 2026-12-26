@@ -1,0 +1,89 @@
+name: Compiler RDV Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Compiler rdv.apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Vérifier les sources web et les sauvegardes
+        run: node tests/test-shared.cjs
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Installer Android SDK 35
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+          set -o pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Préparer une signature permanente (facultatif)
+        env:
+          RDV_KEYSTORE_BASE64: ${{ secrets.RDV_KEYSTORE_BASE64 }}
+          RDV_KEYSTORE_PASSWORD: ${{ secrets.RDV_KEYSTORE_PASSWORD }}
+          RDV_KEY_ALIAS: ${{ secrets.RDV_KEY_ALIAS }}
+          RDV_KEY_PASSWORD: ${{ secrets.RDV_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "$RDV_KEYSTORE_BASE64" ]; then
+            if [ -z "$RDV_KEYSTORE_PASSWORD" ] || [ -z "$RDV_KEY_ALIAS" ] || [ -z "$RDV_KEY_PASSWORD" ]; then
+              echo "::error::Les 4 secrets RDV de signature doivent être renseignés."
+              exit 1
+            fi
+            KEY_FILE="$RUNNER_TEMP/rdv-signing.jks"
+            umask 077
+            printf '%s' "$RDV_KEYSTORE_BASE64" | base64 --decode > "$KEY_FILE"
+            echo "RDV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+          fi
+
+      - name: Construire l'APK Android
+        env:
+          RDV_VERSION_CODE: ${{ github.run_number }}
+          RDV_KEYSTORE_PASSWORD: ${{ secrets.RDV_KEYSTORE_PASSWORD }}
+          RDV_KEY_ALIAS: ${{ secrets.RDV_KEY_ALIAS }}
+          RDV_KEY_PASSWORD: ${{ secrets.RDV_KEY_PASSWORD }}
+        run: gradle -p android :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Vérifier et renommer l'APK
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/rdv.apk
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose artifacts/rdv.apk
+          python3 tests/verify-apk.py artifacts/rdv.apk
+
+      - name: Enregistrer le fichier rdv.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: rdv
+          path: artifacts/rdv.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Supprimer la clé temporaire
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${RDV_KEYSTORE_FILE:-}" ]; then rm -f "$RDV_KEYSTORE_FILE"; fi

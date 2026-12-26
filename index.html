@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111e2a">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Grand Line — Mes rendez-vous</title>
+  <link rel="icon" href="assets/rdv-icon.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="rdv-data.js"></script>
+  <script defer src="assets/portable-reference.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#rdv" aria-label="Grand Line, mes rendez-vous">
+        <img class="brand-mark" src="assets/rdv-icon.png" alt="">
+        <span><strong>Grand Line<span class="brand-dot">.</span></strong><small>MON CARNET DE BORD</small></span>
+      </a>
+      <nav aria-label="Navigation principale" class="nav">
+        <button data-view="list" aria-current="page"><span class="nav-icon" aria-hidden="true">▤</span> Mes rendez-vous <span class="nav-count" id="nav-count">0</span></button>
+        <button data-view="detail"><span class="nav-icon" aria-hidden="true">◈</span> Fiche détaillée</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="save-state"><span class="status-dot" aria-hidden="true"></span><span id="storage-label">Données de départ</span></div>
+        <p>Les modifications restent sur cet appareil.</p>
+        <button class="secondary wide" id="manage">Gérer les données</button>
+        <span class="side-footer">V2.0 <span>·</span> Europe/Paris</span>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Grand Line</span><span class="slash">/</span><strong id="crumb">Mes rendez-vous</strong></div>
+        <span class="today-label" id="today-label"></span>
+        <button class="primary" id="add"><span aria-hidden="true">＋</span> Nouveau RDV</button>
+      </header>
+
+      <main id="list-view" class="view">
+        <section class="hero">
+          <div class="hero-content">
+            <div class="kicker"><span class="hero-dash"></span> TON AGENDA PERSONNEL</div>
+            <h1>Mes rendez-vous<span>.</span></h1>
+            <p>Retrouve tes escales et garde le cap sur ton planning.</p>
+          </div>
+          <div class="hero-compass" aria-hidden="true"><div class="compass-inner"><div class="compass-needle"></div><span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">O</span></div></div>
+          <div class="hero-date"><span id="hero-day"></span><span id="hero-month"></span></div>
+        </section>
+
+        <div class="stats" aria-label="Résumé des rendez-vous">
+          <button class="stat selected" data-filter="all"><span>Total</span><strong id="stat-all">0</strong><small>Rendez-vous</small></button>
+          <button class="stat" data-filter="future"><span>À venir</span><strong id="stat-future">0</strong><small>Prochaines escales</small></button>
+          <button class="stat" data-filter="today"><span>Aujourd’hui</span><strong id="stat-today">0</strong><small>Dans la journée</small></button>
+          <button class="stat" data-filter="past"><span>Passés</span><strong id="stat-past">0</strong><small>Historique</small></button>
+        </div>
+
+        <div class="list-grid">
+          <section class="panel appointments">
+            <div class="section-head"><div><h2>Mon agenda</h2><p id="count-label" aria-live="polite"></p></div><button class="text-btn" id="clear-day" hidden>Effacer la date</button></div>
+            <div class="tools">
+              <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Rechercher un rendez-vous…" aria-label="Rechercher un rendez-vous"></label>
+              <select id="filter" aria-label="Filtrer les rendez-vous"><option value="all">Tous les RDV</option><option value="future">À venir</option><option value="today">Aujourd’hui</option><option value="past">Passés</option></select>
+            </div>
+            <div class="appointment-list" id="appointment-list"></div>
+            <div class="empty" id="empty" hidden><span class="empty-icon" aria-hidden="true">◇</span><h3>Aucun rendez-vous</h3><p id="empty-text">Aucun résultat pour cette recherche.</p><button class="secondary" id="empty-action">Voir tous les RDV</button></div>
+          </section>
+          <aside class="panel calendar-panel">
+            <div class="section-head"><div><h2>Calendrier</h2><p>Choisis une date</p></div></div>
+            <div class="calendar-controls"><button class="icon-btn" id="prev-month" aria-label="Mois précédent">‹</button><strong id="calendar-month"></strong><button class="icon-btn" id="next-month" aria-label="Mois suivant">›</button></div>
+            <div class="calendar-grid" id="calendar-grid"></div>
+            <div class="calendar-footer"><span><span class="calendar-dot"></span> Rendez-vous</span><button class="text-btn" id="calendar-today">Aujourd’hui</button></div>
+            <div class="calendar-next"><span class="muted small">PROCHAIN RENDEZ-VOUS</span><div id="next-appointment"></div></div>
+          </aside>
+        </div>
+      </main>
+
+      <main id="detail-view" class="view" hidden>
+        <button id="back" class="back-btn">‹ Retour aux rendez-vous</button>
+        <div id="detail-empty" class="panel empty" hidden><span class="empty-icon" aria-hidden="true">◇</span><h1>Aucun rendez-vous sélectionné</h1><p>Ajoute un rendez-vous ou choisis-en un dans ton agenda.</p><button class="primary" id="detail-add">Nouveau RDV</button></div>
+        <article class="detail" id="detail-content" hidden>
+          <section class="detail-heading">
+            <div class="detail-heading-top"><span id="detail-status" class="badge"></span><div class="detail-actions"><button class="secondary" id="edit">Modifier</button><button class="danger-outline" id="delete">Supprimer</button></div></div>
+            <h1 id="detail-title"></h1>
+            <p class="detail-lead" id="detail-lead"></p>
+          </section>
+          <div class="detail-grid">
+            <div class="detail-stack">
+              <section class="panel info-panel">
+                <h2>Informations</h2>
+                <dl class="facts">
+                  <div><dt>Date</dt><dd id="detail-date"></dd></div>
+                  <div><dt>Heure</dt><dd id="detail-time"></dd></div>
+                  <div><dt>Format</dt><dd id="detail-mode"></dd></div>
+                  <div><dt>Lieu</dt><dd id="detail-place"></dd></div>
+                  <div><dt>Adresse</dt><dd id="detail-address"></dd></div>
+                  <div><dt>Lien</dt><dd id="detail-link"></dd></div>
+                </dl>
+              </section>
+              <section class="panel notes-panel"><h2>Notes</h2><p id="detail-notes"></p></section>
+              <section class="panel reference-panel" id="reference-panel" hidden><div class="section-head"><h2>Document de référence</h2><button id="open-reference" type="button" class="text-btn">Voir en grand</button></div><img id="detail-image" alt="Image de référence du rendez-vous"></section>
+            </div>
+            <section class="panel map-panel">
+              <div class="section-head"><div><h2>Carte &amp; lieu</h2><p id="map-subtitle"></p></div></div>
+              <div id="map-preview" class="map-preview">
+                <div class="map-empty" id="map-empty"><span class="map-pin" aria-hidden="true">⌖</span><strong id="map-title">Aucune adresse physique</strong><p id="map-text"></p><button class="secondary" id="load-map" hidden>Afficher la carte</button></div>
+              </div>
+              <div id="map-address" class="map-address"></div>
+              <a class="secondary block-link" id="map-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir dans Google Maps</a>
+              <a class="primary block-link" id="online-link" target="_blank" rel="noopener noreferrer" hidden>Accéder au lien</a>
+            </section>
+          </div>
+        </article>
+      </main>
+      <footer class="footer"><span>Grand Line · Mes rendez-vous</span><span>Enregistré sur cet appareil · V2</span></footer>
+    </div>
+  </div>
+
+  <dialog id="edit-dialog">
+    <form id="rdv-form">
+      <div class="dialog-head"><div><h2 id="form-title">Nouveau rendez-vous</h2><p>Renseigne les informations dont tu disposes.</p></div><button type="button" class="icon-btn close-dialog" aria-label="Fermer">×</button></div>
+      <div class="form-body">
+        <label>Titre du rendez-vous <span class="required">*</span><input id="f-title" required maxlength="160" placeholder="Ex. Entretien de stage"></label>
+        <div class="form-row date-row">
+          <label>Date <span class="required">*</span><input id="f-date" type="date" required></label>
+          <label>Début<input id="f-start" type="time"></label>
+          <label>Fin<input id="f-end" type="time"></label>
+        </div>
+        <label>Format<select id="f-mode"><option value="physical">En présentiel</option><option value="online">En ligne</option><option value="unknown">À préciser</option></select></label>
+        <label>Lieu / plateforme<input id="f-place" maxlength="250" placeholder="Ex. Cabinet, entreprise, Google Meet…"></label>
+        <label id="address-field">Adresse pour la carte<input id="f-address" maxlength="500" placeholder="Ex. 10 rue…, Toulouse, France"></label>
+        <label>Lien du rendez-vous<input id="f-link" type="url" maxlength="2000" placeholder="https://…"></label>
+        <label>Nom du lien<input id="f-link-label" maxlength="100" placeholder="Ex. Rejoindre la réunion"></label>
+        <label>Notes<textarea id="f-notes" maxlength="5000" rows="4" placeholder="Informations utiles, documents à apporter…"></textarea></label>
+        <label>Image de référence (facultatif)<input id="f-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>1 Mo maximum. Elle est conservée dans tes données locales.</small></label>
+        <div id="existing-image" class="existing-image" hidden><span>Image déjà jointe</span><button type="button" class="text-btn" id="remove-image">Retirer</button></div>
+        <p class="form-error" id="form-error" role="alert"></p>
+      </div>
+      <div class="dialog-foot"><button type="button" class="secondary close-dialog">Annuler</button><button class="primary" type="submit" id="form-submit">Enregistrer</button></div>
+    </form>
+  </dialog>
+  <dialog id="data-dialog">
+    <div class="dialog-head"><div><h2>Gérer mes données</h2><p>Choisis comment conserver ou partager tes rendez-vous.</p></div><button type="button" class="icon-btn close-dialog" aria-label="Fermer">×</button></div>
+    <div class="form-body data-options">
+      <div class="data-option"><div><strong>Sauvegarde privée</strong><p>Exporte un fichier JSON portable, avec les images, à transférer entre ton PC et ton application Android.</p></div><button class="secondary" id="export-json">Exporter JSON</button></div>
+      <div class="data-option"><div><strong>Importer une sauvegarde</strong><p>Importe une sauvegarde créée sur PC ou Android. Elle remplace la liste actuelle après confirmation.</p></div><button class="secondary" id="import-json">Importer JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></div>
+      <div class="data-option publish"><div><strong>Mettre à jour GitHub Pages</strong><p>Télécharge <code>rdv-data.js</code>, remplace ce fichier dans ton dépôt puis fais un commit. Les données publiées seront visibles de tous.</p></div><button class="primary" id="export-site">Exporter pour GitHub</button></div>
+      <div class="data-option"><div><strong>Revenir aux données du site</strong><p>Efface les modifications locales et recharge la liste contenue dans <code>rdv-data.js</code>.</p></div><button class="danger-outline" id="reset-data">Réinitialiser</button></div>
+      <p class="privacy-note"><strong>Important :</strong> GitHub Pages est un site public. Ne publie pas d’adresse personnelle, de rendez-vous médicaux, de lien de réunion privé ou d’information confidentielle. La sauvegarde du navigateur n’est pas un coffre sécurisé.</p>
+    </div>
+    <div class="dialog-foot"><button class="secondary close-dialog" type="button">Fermer</button></div>
+  </dialog>
+  <dialog id="image-dialog" class="image-dialog">
+    <div class="dialog-head"><h2>Document de référence</h2><button type="button" class="icon-btn close-dialog" aria-label="Fermer">×</button></div>
+    <div class="image-dialog-body"><img id="image-full" alt="Document de référence du rendez-vous"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

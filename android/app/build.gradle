@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingFile = System.getenv('RDV_KEYSTORE_FILE')
+def sharedAssets = layout.buildDirectory.dir('generated/rdvWebAssets')
+def buildNumber = System.getenv('RDV_VERSION_CODE') ?: '1'
+
+android {
+    namespace 'fr.grandline.rdv'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'fr.grandline.rdv'
+        minSdk 23
+        targetSdk 34
+        versionCode(Integer.parseInt(buildNumber))
+        versionName('2.1.' + buildNumber)
+    }
+
+    signingConfigs {
+        if (signingFile) {
+            rdv {
+                storeFile file(signingFile)
+                storePassword System.getenv('RDV_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('RDV_KEY_ALIAS')
+                keyPassword System.getenv('RDV_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (signingFile) signingConfig signingConfigs.rdv
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(sharedAssets)
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Single source of truth: the exported web project at the repository root.
+def syncWeb = tasks.register('syncRdvWeb', Sync) {
+    from(rootProject.projectDir.parentFile) {
+        include 'index.html', 'style.css', 'app.js', 'rdv-data.js', 'assets/**'
+    }
+    into(sharedAssets)
+}
+tasks.named('preBuild').configure { dependsOn syncWeb }
+// Also attach the provider explicitly to asset merging (for direct variant tasks).
+tasks.matching { it.name == 'mergeDebugAssets' || it.name == 'mergeReleaseAssets' }.configureEach {
+    dependsOn syncWeb
+}
