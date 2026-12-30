@@ -274,3 +274,9 @@ img.brand-mark { display: block; object-fit: cover; padding: 0; }
 }
 @media (max-width: 370px) { .filter-grid { grid-template-columns: 1fr; } }
 @media print { .live-panel,.filter-panel { display: none!important; } }
+
+/* V2.3 — linked reference images */
+.image-source-link { display: inline-flex; margin-top: 12px; }
+.image-error { color: var(--muted); font-size: .86rem; padding: 14px; background: #12222e; border: 1px solid var(--border); border-radius: 9px; }
+.existing-image span { flex: 1; }
+.existing-image button { flex-shrink: 0; }

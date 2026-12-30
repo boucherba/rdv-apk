@@ -1,8 +1,14 @@
-# RDV — Grand Line V2.2 pour Android et GitHub Pages
+# RDV — Grand Line V2.3 pour Android et GitHub Pages
 
 **Un seul projet, deux versions de la même interface.** L'application Android s'appelle **RDV** et le workflow GitHub Actions produit un fichier installable nommé exactement **rdv.apk**. L'icône originale générée pour ce projet est inspirée de l'aventure pirate de One Piece (chapeau de paille et boussole).
 
 La version Android embarque les fichiers GitHub Pages, donc l'agenda fonctionne hors connexion. Internet reste nécessaire pour ouvrir les liens externes et afficher Google Maps. Il n'y a pas de serveur ni de synchronisation automatique.
+
+## Nouveauté V2.3 : lien de l’image
+
+Dans le formulaire, le champ **Lien de l’image (facultatif)** remplace l’envoi d’un fichier. Colle une adresse HTTPS qui affiche directement une image (par exemple `https://exemple.fr/image.jpg`). Tu peux ouvrir cette image depuis la fiche, et si le serveur empêche l’affichage direct, le bouton **Ouvrir le lien de l’image** reste disponible.
+
+Le lien est enregistré dans la sauvegarde JSON version 2 : il fonctionne indifféremment sur PC et Android lorsque l’image est accessible en ligne. L’image distante n’est pas téléchargée dans la sauvegarde ; Internet est nécessaire. Un lien protégé, temporaire ou expiré peut ne plus fonctionner. Les anciennes images intégrées sont conservées et restent lisibles ; tu peux les retirer ou les remplacer par un lien HTTPS.
 
 ## Nouveautés V2.2 : compte à rebours et filtres précis
 
@@ -69,7 +75,7 @@ Tu peux également ouvrir `index.html` sur ton PC. Selon les réglages du naviga
 3. Transfère le fichier `mes-rdv-sauvegarde.json` sur ton ordinateur.
 4. Sur ton site PC, clique sur **Gérer les données → Importer JSON**, choisis le fichier et confirme.
 
-Les deux versions utilisent le même format JSON version 2 : titres, dates, heures, lieux, adresses, liens, notes et images. Les images ajoutées via le formulaire sont embarquées dans le fichier JSON. L'image du premier RDV est également embarquée automatiquement, y compris si tu importes un ancien JSON issu de la V2 qui contenait son chemin relatif.
+Les deux versions utilisent le même format JSON version 2 : titres, dates, heures, lieux, adresses, liens, notes et images. Les nouveaux liens HTTPS d’images sont enregistrés dans le fichier JSON, pas les images distantes elles-mêmes. L'image du premier RDV est embarquée automatiquement, y compris si tu importes un ancien JSON issu de la V2 qui contenait son chemin relatif.
 
 L'import **remplace** la liste de rendez-vous : fais une sauvegarde de la liste existante au préalable. Ce n'est pas une fusion ni une synchronisation en temps réel. Les données restent dans le stockage local du navigateur ou de l'application ; ne supprime pas l'application sans exporter tes rendez-vous.
 

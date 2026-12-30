@@ -77,8 +77,21 @@ function safeURL(value) {
     return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
   } catch { return ""; }
 }
+// New images are HTTPS references, not file uploads. Keep the existing
+// version-2 image property and older embedded/relative images readable.
+function safeImageURL(value) {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  if (!text || text.length > 4096 || !/^https:\/\//i.test(text)) return "";
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && !url.username && !url.password && url.href.length <= 4096 ? url.href : "";
+  } catch { return ""; }
+}
 function safeImage(value) {
   if (typeof value !== "string") return "";
+  const external = safeImageURL(value);
+  if (external) return external;
   if (/^assets\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(value)) {
     const portable = window.RDV_EMBEDDED_ASSETS?.[value];
     return typeof portable === "string" && portable.startsWith("data:image/") ? safeImage(portable) : value;
@@ -465,17 +478,26 @@ function renderDetail() {
   setLink($("detail-link"),r.link,r.linkLabel);
   $("detail-notes").textContent=r.notes || "Aucune note pour ce rendez-vous.";
   $("reference-panel").hidden = !r.image;
-  const image = $("detail-image"), ref = $("open-reference");
+  const image = $("detail-image"), ref = $("open-reference"), source = $("image-source-link"), error = $("image-error");
+  // Reset the previous RDV's image state before loading the selected reference.
+  image.onload = null; image.onerror = null;
+  image.removeAttribute("src");
+  image.hidden = !r.image; ref.hidden = !r.image; error.hidden = true;
+  const external = safeImageURL(r.image);
+  source.hidden = !external;
+  if (external) source.href = external;
+  else source.removeAttribute("href");
   if (r.image) {
-    image.src = r.image;
+    image.onload = () => { image.hidden = false; ref.hidden = false; error.hidden = true; };
+    image.onerror = () => { image.hidden = true; ref.hidden = true; error.hidden = false; };
     const show = () => {
       $("image-full").src = r.image;
       $("image-dialog").showModal();
     };
     image.onclick = show;
     ref.onclick = show;
+    image.src = r.image;
   } else {
-    image.removeAttribute("src");
     image.onclick = null;
     ref.onclick = null;
   }
@@ -602,7 +624,8 @@ function updateAddressField() {
 function openForm(id = null) {
   const r = appointments.find(a=>a.id===id);
   editingId=r?.id || null;
-  editingImage=r?.image || "";
+  const imageURL = safeImageURL(r?.image);
+  editingImage = imageURL ? "" : r?.image || "";
   $("rdv-form").reset();
   $("form-title").textContent=r?"Modifier le rendez-vous":"Nouveau rendez-vous";
   $("f-title").value=r?.title || "";
@@ -615,23 +638,13 @@ function openForm(id = null) {
   $("f-link").value=r?.link || "";
   $("f-link-label").value=r?.linkLabel || "";
   $("f-notes").value=r?.notes || "";
-  $("f-image").value="";
+  $("f-image-url").value=imageURL;
   $("existing-image").hidden=!editingImage;
   $("form-error").textContent="";
   $("form-submit").disabled=false;
   updateAddressField();
   $("edit-dialog").showModal();
   $("f-title").focus();
-}
-function fileToImage(file) {
-  return new Promise((resolve,reject)=>{
-    if (!file) return resolve("");
-    if (file.size>1024*1024 || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return reject(new Error("Choisis une image PNG, JPG, WebP ou GIF de 1 Mo maximum."));
-    const reader=new FileReader();
-    reader.onerror=()=>reject(new Error("L’image n’a pas pu être lue."));
-    reader.onload=()=>{ const result=safeImage(reader.result); result?resolve(result):reject(new Error("Image non valide.")); };
-    reader.readAsDataURL(file);
-  });
 }
 $("rdv-form").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -643,8 +656,10 @@ $("rdv-form").addEventListener("submit",async e=>{
     const formDate=$("f-date").value;
     if ((start && parisStamp(formDate,start)===null) || (end && parisStamp(formDate,end)===null)) throw new Error("Cette heure n’existe pas à Paris à cette date (changement d’heure).");
     if (link && !safeURL(link)) throw new Error("Le lien doit commencer par https:// ou http://.");
-    const file=$("f-image").files[0];
-    const image=file?await fileToImage(file):editingImage;
+    const rawImageURL = $("f-image-url").value.trim();
+    const imageURL = safeImageURL(rawImageURL);
+    if (rawImageURL && !imageURL) throw new Error("Le lien de l’image doit être une adresse HTTPS valide.");
+    const image = imageURL || editingImage;
     const r=normalize({
       id:editingId||newId(),title:$("f-title").value,date:$("f-date").value,start,end,mode:$("f-mode").value,
       place:$("f-place").value,address:$("f-address").value,link,linkLabel:$("f-link-label").value,notes:$("f-notes").value,image

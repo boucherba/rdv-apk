@@ -104,12 +104,23 @@ async function importFile(x, raw) {
     assert.equal(x.elements["map-link"].hidden,true);
   }
 
-  // Desktop creates a new physical appointment and exports the very same v2 JSON.
+  // Desktop creates a new physical appointment with an HTTPS reference link.
+  const referenceURL = "https://example.org/reference.webp?version=2";
   pc.run("openForm()");
-  await submit(pc,{title:"Entretien à Toulouse",date:"2099-01-15",start:"10:00",end:"11:00",mode:"physical",place:"Bureau",address:"Place du Capitole, Toulouse, France",link:"https://example.org",notes:"Éléments à préparer."});
+  await submit(pc,{title:"Entretien à Toulouse",date:"2099-01-15",start:"10:00",end:"11:00",mode:"physical",place:"Bureau",address:"Place du Capitole, Toulouse, France",link:"https://example.org",notes:"Éléments à préparer.","image-url":referenceURL});
   assert.equal(pc.run("appointments.length"),2);
   assert.equal(pc.elements["detail-title"].textContent,"Entretien à Toulouse");
   assert.ok(pc.elements["map-link"].href.includes("Place%20du%20Capitole"));
+  assert.equal(pc.elements["detail-image"].src,referenceURL);
+  assert.equal(pc.elements["image-source-link"].href,referenceURL);
+  assert.equal(pc.elements["image-source-link"].hidden,false);
+  pc.elements["detail-image"].onerror();
+  assert.equal(pc.elements["image-error"].hidden,false);
+  assert.equal(pc.elements["detail-image"].hidden,true);
+  assert.equal(pc.elements["image-source-link"].hidden,false);
+  pc.elements["detail-image"].onload();
+  assert.equal(pc.elements["image-error"].hidden,true);
+  assert.equal(pc.elements["open-reference"].hidden,false);
   pc.elements["load-map"].onclick();
   assert.ok(pc.elements["map-preview"].children.some(a=>a.tagName==="iframe"));
   await pc.elements["export-json"].onclick();
@@ -118,12 +129,14 @@ async function importFile(x, raw) {
   assert.equal(pcBackup.version,2);
   assert.equal(pcBackup.appointments.length,2);
   assert.ok(pcBackup.appointments[0].image.startsWith("data:image/webp;base64,"));
+  assert.equal(pcBackup.appointments.find(r=>r.title==="Entretien à Toulouse").image,referenceURL);
 
   // Android imports the desktop backup and changes a title.
   await importFile(phone,pcJson);
   assert.equal(phone.run("appointments.length"),2);
   assert.equal(phone.run("appointments.find(r=>r.title==='Entretien à Toulouse').notes"),"Éléments à préparer.");
   phone.run("openForm(appointments.find(r=>r.title==='Entretien à Toulouse').id)");
+  assert.equal(phone.elements["f-image-url"].value,referenceURL);
   await submit(phone,{title:"Entretien modifié sur Android"});
   assert.equal(phone.run("appointments.length"),2);
   assert.equal(phone.elements["detail-title"].textContent,"Entretien modifié sur Android");
@@ -134,6 +147,7 @@ async function importFile(x, raw) {
   const phoneBackup=JSON.parse(phoneJson);
   assert.equal(phoneBackup.version,2);
   assert.equal(phoneBackup.appointments[0].image,pcBackup.appointments[0].image);
+  assert.equal(phoneBackup.appointments.find(r=>r.title==="Entretien modifié sur Android").image,referenceURL);
 
   // The desktop restores the Android backup without losing fields or images.
   await importFile(pc,phoneJson);
@@ -153,11 +167,43 @@ async function importFile(x, raw) {
   vm.runInContext(webScript,exported);
   assert.equal(exported.window.RDV_DATA.length,2);
 
+  // Clear a linked image on Android; URL validation does not accept a file,
+  // JavaScript, or HTTP in the new image field.
+  phone.run("openForm(appointments.find(r=>r.title==='Entretien modifié sur Android').id)");
+  await submit(phone,{"image-url":""});
+  assert.equal(phone.run("appointments.find(r=>r.title==='Entretien modifié sur Android').image"),"");
+  assert.equal(phone.elements["reference-panel"].hidden,true);
+  for (const x of [pc,phone]) {
+    assert.equal(x.run("safeImageURL('http://example.org/picture.png')"),"");
+    assert.equal(x.run("safeImageURL('javascript:alert(1)')"),"");
+    assert.equal(x.run("safeImageURL('https://user:pass@example.org/image.jpg')"),"");
+    assert.equal(x.run("safeImageURL('https://example.org/picture.png')"),"https://example.org/picture.png");
+    x.run("openForm()");
+    x.elements["f-title"].value="Invalid URL";
+    x.elements["f-date"].value="2099-01-15";
+    x.elements["f-start"].value="";
+    x.elements["f-end"].value="";
+    x.elements["f-image-url"].value="http://example.org/no-https.png";
+    await x.elements["rdv-form"].listeners.submit({preventDefault(){}});
+    assert.ok(x.elements["form-error"].textContent.includes("HTTPS"));
+    assert.equal(x.run("appointments.length"),2);
+  }
+
   // Legacy backup with previous relative image reference also remains compatible.
   const legacy={version:2,appointments:[{id:"old",title:"Ancien RDV",date:"2024-03-28",mode:"online",image:"assets/jobteaser-studapart.webp"}]};
   await importFile(pc,JSON.stringify(legacy));
   assert.equal(pc.run("appointments[0].id"),"old");
   assert.ok(pc.run("appointments[0].image.startsWith('data:image/webp;base64,')"));
+  const legacyImage=pc.run("appointments[0].image");
+  pc.run("openForm('old')");
+  assert.equal(pc.elements["f-image-url"].value,"");
+  assert.equal(pc.elements["existing-image"].hidden,false);
+  await submit(pc,{title:"Ancien RDV modifié"});
+  assert.equal(pc.run("appointments[0].image"),legacyImage);
+  pc.run("openForm('old')");
+  pc.elements["remove-image"].onclick();
+  await submit(pc,{});
+  assert.equal(pc.run("appointments[0].image"),"");
   assert.equal(pc.run("safeURL('javascript:alert(1)')"),"");
   assert.equal(pc.run("safeImage('data:image/svg+xml;base64,abc=')"),"");
   pc.run("location.hash='#rdv';renderRoute();selectFilter('past')");

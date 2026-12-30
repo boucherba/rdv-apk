@@ -27,7 +27,7 @@
         <div class="save-state"><span class="status-dot" aria-hidden="true"></span><span id="storage-label">Données de départ</span></div>
         <p>Les modifications restent sur cet appareil.</p>
         <button class="secondary wide" id="manage">Gérer les données</button>
-        <span class="side-footer">V2.2 <span>·</span> Europe/Paris</span>
+        <span class="side-footer">V2.3 <span>·</span> Europe/Paris</span>
       </div>
     </aside>
     <div class="main">
@@ -163,7 +163,12 @@
                 </dl>
               </section>
               <section class="panel notes-panel"><h2>Notes</h2><p id="detail-notes"></p></section>
-              <section class="panel reference-panel" id="reference-panel" hidden><div class="section-head"><h2>Document de référence</h2><button id="open-reference" type="button" class="text-btn">Voir en grand</button></div><img id="detail-image" alt="Image de référence du rendez-vous"></section>
+              <section class="panel reference-panel" id="reference-panel" hidden>
+                <div class="section-head"><h2>Image de référence</h2><button id="open-reference" type="button" class="text-btn">Voir en grand</button></div>
+                <img id="detail-image" alt="Image de référence du rendez-vous" referrerpolicy="no-referrer">
+                <p id="image-error" class="image-error" role="status" hidden>Image inaccessible. Vérifie ta connexion et que le lien donne accès directement à l’image.</p>
+                <a id="image-source-link" class="secondary image-source-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien de l’image</a>
+              </section>
             </div>
             <section class="panel map-panel">
               <div class="section-head"><div><h2>Carte &amp; lieu</h2><p id="map-subtitle"></p></div></div>
@@ -177,7 +182,7 @@
           </div>
         </article>
       </main>
-      <footer class="footer"><span>Grand Line · Mes rendez-vous</span><span>Enregistré sur cet appareil · V2.2</span></footer>
+      <footer class="footer"><span>Grand Line · Mes rendez-vous</span><span>Enregistré sur cet appareil · V2.3</span></footer>
     </div>
   </div>
 
@@ -197,8 +202,8 @@
         <label>Lien du rendez-vous<input id="f-link" type="url" maxlength="2000" placeholder="https://…"></label>
         <label>Nom du lien<input id="f-link-label" maxlength="100" placeholder="Ex. Rejoindre la réunion"></label>
         <label>Notes<textarea id="f-notes" maxlength="5000" rows="4" placeholder="Informations utiles, documents à apporter…"></textarea></label>
-        <label>Image de référence (facultatif)<input id="f-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>1 Mo maximum. Elle est conservée dans tes données locales.</small></label>
-        <div id="existing-image" class="existing-image" hidden><span>Image déjà jointe</span><button type="button" class="text-btn" id="remove-image">Retirer</button></div>
+        <label>Lien de l’image (facultatif)<input id="f-image-url" type="url" maxlength="4096" placeholder="https://exemple.fr/image.jpg"><small>Colle le lien HTTPS direct de l’image. Une connexion Internet est nécessaire pour l’afficher.</small></label>
+        <div id="existing-image" class="existing-image" hidden><span>Ancienne image conservée si tu laisses le lien vide.</span><button type="button" class="text-btn" id="remove-image">Retirer</button></div>
         <p class="form-error" id="form-error" role="alert"></p>
       </div>
       <div class="dialog-foot"><button type="button" class="secondary close-dialog">Annuler</button><button class="primary" type="submit" id="form-submit">Enregistrer</button></div>
@@ -207,7 +212,7 @@
   <dialog id="data-dialog">
     <div class="dialog-head"><div><h2>Gérer mes données</h2><p>Choisis comment conserver ou partager tes rendez-vous.</p></div><button type="button" class="icon-btn close-dialog" aria-label="Fermer">×</button></div>
     <div class="form-body data-options">
-      <div class="data-option"><div><strong>Sauvegarde privée</strong><p>Exporte un fichier JSON portable, avec les images, à transférer entre ton PC et ton application Android.</p></div><button class="secondary" id="export-json">Exporter JSON</button></div>
+      <div class="data-option"><div><strong>Sauvegarde privée</strong><p>Exporte un fichier JSON portable, avec les liens d’images et les anciennes images intégrées, à transférer entre ton PC et ton application Android.</p></div><button class="secondary" id="export-json">Exporter JSON</button></div>
       <div class="data-option"><div><strong>Importer une sauvegarde</strong><p>Importe une sauvegarde créée sur PC ou Android. Elle remplace la liste actuelle après confirmation.</p></div><button class="secondary" id="import-json">Importer JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></div>
       <div class="data-option publish"><div><strong>Mettre à jour GitHub Pages</strong><p>Télécharge <code>rdv-data.js</code>, remplace ce fichier dans ton dépôt puis fais un commit. Les données publiées seront visibles de tous.</p></div><button class="primary" id="export-site">Exporter pour GitHub</button></div>
       <div class="data-option"><div><strong>Revenir aux données du site</strong><p>Efface les modifications locales et recharge la liste contenue dans <code>rdv-data.js</code>.</p></div><button class="danger-outline" id="reset-data">Réinitialiser</button></div>
@@ -217,7 +222,7 @@
   </dialog>
   <dialog id="image-dialog" class="image-dialog">
     <div class="dialog-head"><h2>Document de référence</h2><button type="button" class="icon-btn close-dialog" aria-label="Fermer">×</button></div>
-    <div class="image-dialog-body"><img id="image-full" alt="Document de référence du rendez-vous"></div>
+    <div class="image-dialog-body"><img id="image-full" alt="Image de référence du rendez-vous" referrerpolicy="no-referrer"></div>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
